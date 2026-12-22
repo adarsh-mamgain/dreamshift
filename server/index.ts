@@ -46,7 +46,7 @@ import { handleVaultMcp } from './vaultmcp.ts';
 import { engineSafeAnswer, handleEngineMcp } from './enginemcp.ts';
 import { migrateFixedBotDefaults, migratePins, migrateUndoFields, runMigrations } from './migrate.ts';
 import { leaveGoneOwners } from './removeperson.ts';
-import { DATA_DIR, broadcast, getEvents, getTask, indexPrs, listTasks, onChange, ownerOnlyTask } from './store.ts';
+import { DATA_DIR, broadcast, eventBefore, getTask, indexPrs, listTasks, onChange, ownerOnlyTask } from './store.ts';
 import { noteStopping, restartNotice } from './serverupdate.ts';
 import { hiddenRow } from '../shared/items/hiddenrows.ts';
 import { syncOfferCard } from './handover.ts';
@@ -620,10 +620,8 @@ function liveHidden(taskId: string | undefined, ev: ItemEvent): boolean {
   if (ev.kind !== 'status' && (ev.kind !== 'user' || ev.by !== 'system')) return false;
   if (hiddenRow(ev, null, opts)) return true;
   if (!taskId) return false;
-  const list = getEvents(taskId);
-  let i = list.length - 1;
-  while (i >= 0 && list[i].id !== ev.id) i--;
-  return i > 0 && hiddenRow(ev, list[i - 1], opts);
+  const prev = typeof ev.id === 'string' ? eventBefore(taskId, ev.id) : undefined;
+  return !!prev && hiddenRow(ev, prev, opts);
 }
 function liveTask(msg: unknown): unknown {
   const m = msg as { type?: string; id?: string; taskId?: string; task?: { id: string; commands?: unknown[] }; event?: ItemEvent };
