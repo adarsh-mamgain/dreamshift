@@ -997,8 +997,8 @@ export function getEvents(taskId: string): ChatEvent[] {
   return out;
 }
 
-/** A stored event as the chat has it: undefined when it is hidden, else in its current shape (normalizeEvent). The one
- *  rule of getEvents, eventBefore and every other read of one event. */
+/** A stored event as the chat has it: undefined when it is hidden, else in its current shape (normalizeEvent). The rule
+ *  getEvents and eventBefore share. */
 function visibleEvent(ev: ChatEvent, owner: Task['owner']): ChatEvent | undefined {
   return ev.hidden ? undefined : normalizeEvent(ev, owner ?? undefined);
 }
