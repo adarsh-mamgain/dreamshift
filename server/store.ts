@@ -989,9 +989,18 @@ export const cachedLastEventAt = (taskId: string): number => lastAt.get(taskId) 
 
 export function getEvents(taskId: string): ChatEvent[] {
   const owner = getTask(taskId)?.owner;
-  return storedEvents(taskId)
-    .filter((ev) => !ev.hidden)
-    .map((ev) => normalizeEvent(ev, owner));
+  const out: ChatEvent[] = [];
+  for (const ev of storedEvents(taskId)) {
+    const shown = visibleEvent(ev, owner);
+    if (shown) out.push(shown);
+  }
+  return out;
+}
+
+/** A stored event as the chat has it: undefined when it is hidden, else in its current shape (normalizeEvent). The one
+ *  rule of getEvents, eventBefore and every other read of one event. */
+function visibleEvent(ev: ChatEvent, owner: Task['owner']): ChatEvent | undefined {
+  return ev.hidden ? undefined : normalizeEvent(ev, owner ?? undefined);
 }
 
 /** The events with these ids as stored, without reading the whole chat through normalizeEvent. */
@@ -1005,10 +1014,14 @@ export function eventsWithIds(taskId: string, ids: Iterable<string>): ChatEvent[
  *  whole chat. A live status line asks it (index.ts `liveHidden`), and the copy of a 50,000-event chat took ~30 ms. */
 export function eventBefore(taskId: string, eventId: string): ChatEvent | undefined {
   const list = storedEvents(taskId);
+  const owner = getTask(taskId)?.owner;
   let i = list.length - 1;
   while (i >= 0 && list[i].id !== eventId) i--;
-  if (i < 0 || list[i].hidden) return undefined;
-  for (i--; i >= 0; i--) if (!list[i].hidden) return normalizeEvent(list[i], getTask(taskId)?.owner);
+  if (i < 0 || !visibleEvent(list[i], owner)) return undefined;
+  for (i--; i >= 0; i--) {
+    const ev = visibleEvent(list[i], owner);
+    if (ev) return ev;
+  }
   return undefined;
 }
 
