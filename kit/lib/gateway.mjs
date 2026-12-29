@@ -290,6 +290,12 @@ function ownClientSecret(c, secret) {
 }
 
 const refreshing = new Map()
+/** The login saved for `name` when it is no longer `was` (a new sign-in or another renewal wrote it) and still fresh. */
+function replacedLogin(store, name, c, was) {
+  const l = loginOf(store, name, c)
+  if (!l?.accessToken || (l.accessToken === was.accessToken && l.refreshToken === was.refreshToken)) return undefined
+  return !l.expiresAt || l.expiresAt - Date.now() > 60_000 ? l : undefined
+}
 /** A valid access token for this connector, refreshed here when it is (nearly) expired or `force`. */
 export function accessToken(store, name, c, { force = false, failedToken = null, f = fetch, sleep } = {}) {
   const e = loginOf(store, name, c)
@@ -316,12 +322,18 @@ export function accessToken(store, name, c, { force = false, failedToken = null,
       // An own OAuth app's secret is read from the key store each time (a rotated one counts), never from a copy.
       const own = ownClientSecret(c, store.secret)
       const t = await tokenRequest(m.token_endpoint, { grant_type: 'refresh_token', refresh_token: now.refreshToken, resource: m.resource }, own === undefined ? now : { ...now, clientSecret: own }, f, { sleep })
+      // The person signed in again while the endpoint answered: that login is newer than this renewal and stays.
+      const newer = replacedLogin(store, name, c, now)
+      if (newer) return newer.accessToken
       const { error: _e, errorAt: _a, ...clean } = now
       // A copy an older sign-in kept of the own app's secret goes.
       if (own !== undefined) delete clean.clientSecret
       store.saveLogin(name, { ...clean, accessToken: t.access_token, refreshToken: t.refresh_token ?? now.refreshToken, expiresAt: t.expires_in ? Date.now() + t.expires_in * 1000 : undefined, refreshedAt: Date.now() })
       return t.access_token
     } catch (err) {
+      // A failed renewal of a login that a new sign-in has since replaced says nothing about the new one.
+      const newer = replacedLogin(store, name, c, e)
+      if (newer) return newer.accessToken
       // The provider's own trouble (still there after the retries): the login is fine, so it is not marked broken
       // and nobody is sent to sign in again; the next call renews it.
       if (err.kind === 'temporary') throw new Error(`${name}: the login could not be renewed just now (${err.message}): the provider had a temporary problem, try again in a moment`)
